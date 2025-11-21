@@ -1,0 +1,109 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  name      String?
+  password  String
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  posts     Post[]
+  userRoles UserRole[]
+  auditLogs AuditLog[]
+}
+
+model Post {
+  id        String   @id @default(cuid())
+  title     String
+  content   String?
+  published Boolean  @default(false)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Role-Based Access Control (RBAC) Models
+
+model Role {
+  id          String         @id @default(cuid())
+  name        String         @unique // admin, user, moderator, editor
+  displayName String         // Tên hiển thị
+  description String?        // Mô tả vai trò
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  userRoles   UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String         @id @default(cuid())
+  name        String         @unique // create_post, edit_post, delete_post, manage_users
+  displayName String         // Tên hiển thị
+  description String?        // Mô tả quyền
+  resource   String         // post, user, role, permission
+  action     String         // create, read, update, delete, manage
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  rolePermissions RolePermission[]
+}
+
+// Quan hệ many-to-many giữa Role và Permission
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime   @default(now())
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+// Quan hệ many-to-many giữa User và Role
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  roleId    String
+  assignedAt DateTime @default(now())
+  assignedBy String?  // ID của user đã assign role này
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+// Audit Log để theo dõi hoạt động
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   // create, update, delete, login, logout
+  resource  String   // post, user, role, permission
+  resourceId String? // ID của resource bị thay đổi
+  details   String?  // JSON string chứa chi tiết thay đổi
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([resource, resourceId])
+  @@index([createdAt])
+}
+
